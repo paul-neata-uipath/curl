@@ -169,10 +169,15 @@ Lead with the pull request link, or with the step that failed and its output. Th
 - the curl version built, the package version, and the two branches
 - that the binaries passed the verification, or which check failed
 - anything changed besides the versions: tool locations, files that did not port cleanly, a changed file list
-- what comes next: `/curl-verify <the pull request link>` reviews the pull request, and then it is the user's turn with step 12 (publish `Compiled\UiPath.Curl.8.23.0.1.nupkg`), step 13 (the Driver pull request, whose link then goes into step 13 of the description) and step 14 (merge the pull request)
-- that the working tree is left on the revision branch, where the packages are, and that `git checkout uipath_skills` brings the skills back
+- what comes next: `/curl-verify <the pull request link>` reviews the pull request (it goes back to the `uipath_skills` branch by itself), and then it is the user's turn with step 12 (publish `Compiled\UiPath.Curl.8.23.0.1.nupkg`), step 13 (the Driver pull request, whose link then goes into step 13 of the description) and step 14 (merge the pull request)
 
 Delete the copy of the skill when done.
+
+**The very last line of the report says which branch the clone is on now.** The skill starts on `uipath_skills` and leaves the clone on another branch, and the user has to know it. Take the name from `git branch --show-current`, after everything else is done, and end the report with it, as a line of its own:
+
+> You are now on the branch `my_curl-8_23_0_1` (the packages are here). The skills are not in the working tree on this branch: `git checkout uipath_skills` brings them back.
+
+Say it also when the skill stopped on a failure or half way: name the branch the clone was left on, whichever it is. If it is still `uipath_skills`, say that instead, and leave out the part about bringing the skills back.
 
 ## Files
 

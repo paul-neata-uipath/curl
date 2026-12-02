@@ -10,7 +10,19 @@ Argument: exactly one, the GitHub link of the pull request, like `https://github
 
 Runs on Windows. On Linux it does everything except the verification of the binaries (part 3), which needs Windows tools.
 
-The skill changes nothing in the repository and in the pull request, except the comment it posts. It fetches the commits of the two pull requests and the release tags into the local clone. It does not switch branches.
+The skill changes nothing in the pull request, except the comment it posts. In the local clone it checks out the `uipath_skills` branch, and fetches the commits of the two pull requests and the release tags.
+
+## 0. Go to the skills branch
+
+The scripts of this skill are only on the `uipath_skills` branch, and `/curl-build-new-version` leaves the clone on the revision branch (`my_curl-8_23_0_1`). So first, with the Bash tool, from the repository root:
+
+```bash
+git checkout uipath_skills
+```
+
+Do it always, also when the clone is already on that branch (the command then does nothing). If git refuses because of changes that are not committed, stop and show its message: do not stash, reset or throw anything away. The pull request is read from GitHub and from git, not from the working tree, so the branch that is checked out does not change what is verified.
+
+The clone stays on `uipath_skills` when the skill is done.
 
 ## 1. Collect the facts
 
@@ -46,6 +58,10 @@ It does the three checks of step 10 of the recipe on `libcurl_x64.dll` and `libc
 | Not linked on MSVCR | `runtime` | `dumpbin /imports`, `PE import table` |
 | The side-by-side manifest: a single `RT_MANIFEST` with ID 2, with the name, the version and the architecture | `manifest` | `resource API`, `mt.exe` |
 
+Each check is a cross-check: two tools that do not depend on each other, on each of the two binaries, so 12 `PASS` lines when all is well.
+
+After the checks it prints one `COMMAND:` line for each check and tool: the command that repeats that check by hand, with the full path of `dumpbin.exe` and `mt.exe` of this machine, and `<dll>` in place of the binary. Two of the six tools are code of the script itself, not a command, and their line says what the script does.
+
 Delete the folder afterwards. This part needs Windows. On another system do not run it, and give each of the three checks, and part 3, a yellow mark with "not checked: it needs a Windows machine".
 
 ## 3. Write the comment
@@ -55,6 +71,8 @@ The marks: ✅ for `OK` or `PASS`, ⚠️ for `WARN`, ❌ for `ERROR` or `FAIL`.
 - **Part 1** has one item for each `FILE:` block, with the mark of its `STATUS:` line.
 - **Part 2** has one item for each check of the script.
 - **Part 3** has three items, the three checks of the table above. ✅ when both tools passed for both binaries. ⚠️ when a tool was skipped and the other one passed. ❌ when anything failed. A `FAIL` of a `file` line (a file missing from `Compiled/`) is a fourth, ❌ item.
+
+  Under each of the three items, put its two cross-checks as two sub-items, "Check 1" and "Check 2": the tool, the command used, and what it found for each binary. Take the command from the `COMMAND:` line of that check and tool, whole, in a code span, with its paths as they are. For a tool that has no external command, say what the script does, as its `COMMAND:` line has it. For a skipped tool, say it was not run and why. Start part 3 with one line that says each check was done with two independent tools on both binaries.
 
 You may make a mark worse than the script's when what you read in a `DIFF` is a real problem, and say why. Never make one better.
 
@@ -92,9 +110,18 @@ Automatic review by the `/curl-verify` skill. Compared with the previous pull re
 - ...
 
 ### <mark> 3. Binaries (step 10 of the recipe)
-- <mark> Version from the file properties: <what the two tools found>
-- <mark> Not linked on MSVCR: <what the two tools found, and the imported DLLs>
-- <mark> Side-by-side manifest: <what the two tools found>
+
+Each check was done with two independent tools, on `libcurl_x64.dll` and `libcurl_x86.dll`. In the commands, `<dll>` is one of the two.
+
+- <mark> Version from the file properties: <what was found>
+  - Check 1, <tool>: `<command>`. Found: <result for each binary>
+  - Check 2, <tool>: `<command>`. Found: <result for each binary>
+- <mark> Not linked on MSVCR: <what was found, and the imported DLLs>
+  - Check 1, <tool>: `<command>`. Found: <result for each binary>
+  - Check 2, <tool>: <what the script does>. Found: <result for each binary>
+- <mark> Side-by-side manifest: <what was found>
+  - Check 1, <tool>: <what the script does>. Found: <result for each binary>
+  - Check 2, <tool>: `<command>`. Found: <result for each binary>
 ```
 
 After it, add the attribution lines your session asks for at the end of a pull request description, if any.
@@ -111,4 +138,4 @@ gh pr comment <the pull request link> --body-file <file>
 
 ## Report
 
-Lead with the overall mark and the link of the comment. Then the marks of the three parts, and, in a line each, the items that are not ✅. If the comment could not be posted, say so and give the comment in the answer.
+Lead with the overall mark and the link of the comment. Then the marks of the three parts, and, in a line each, the items that are not ✅. If the comment could not be posted, say so and give the comment in the answer. If step 0 changed the branch, say in the last line which branch the clone was on and that it is now on `uipath_skills`.

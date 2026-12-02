@@ -20,8 +20,10 @@
 #
 # Prints one line for each check and tool:
 #   PASS|FAIL|SKIP: <file>: <check> [<tool>]: <what was found>
-# SKIP means the tool is not on this machine. Then the dumpbin.exe it used, and
-# a final line that starts with RESULT:. The result is PASSED when nothing
+# SKIP means the tool is not on this machine. Then the dumpbin.exe it used, one
+# line for each check and tool with the command that repeats it by hand:
+#   COMMAND: <check> [<tool>]: <the command, or what the script does itself>
+# and a final line that starts with RESULT:. The result is PASSED when nothing
 # failed and every check passed with at least one tool.
 # Exit code: 0 passed, 1 failed, 2 error.
 
@@ -306,6 +308,21 @@ foreach ($binary in @(@{ Arch = 'x64'; Processor = 'ia64' }, @{ Arch = 'x86'; Pr
 }
 
 Write-Output "dumpbin: $(if ($Dumpbin) { $Dumpbin } else { 'not found' })"
+
+# --- The command of each tool, for the report -----------------------------------
+# What a person can type to repeat a check by hand. <dll> is libcurl_x64.dll or
+# libcurl_x86.dll, in the Compiled folder.
+$dumpbinCommand = 'not run: dumpbin.exe was not found on this machine'
+if ($Dumpbin) { $dumpbinCommand = "`"$Dumpbin`" /nologo /imports <dll>" }
+$mtCommand = 'not run: mt.exe was not found on this machine'
+if ($Mt) { $mtCommand = "`"$Mt`" -nologo `"-inputresource:<dll>;#2`" -out:<dll>.manifest   (and the same with #1 and #3, which must find no manifest)" }
+Write-Output 'COMMAND: version [FileVersionInfo]: powershell -Command "(Get-Item <dll>).VersionInfo | Format-List FileMajorPart, FileMinorPart, FileBuildPart, FilePrivatePart"'
+Write-Output "COMMAND: version [Explorer properties]: powershell -Command `"(New-Object -ComObject Shell.Application).Namespace('<full path of the Compiled folder>').ParseName('<dll>').ExtendedProperty('System.FileVersion')`"   (the value the Details tab of the file's Properties dialog shows as File version)"
+Write-Output "COMMAND: runtime [dumpbin /imports]: $dumpbinCommand"
+Write-Output 'COMMAND: runtime [PE import table]: no external command: verify-binaries.ps1 reads the import table and the delay-load import table from the bytes of <dll> (its function Get-PeImports)'
+Write-Output 'COMMAND: manifest [resource API]: no external command: verify-binaries.ps1 lists the RT_MANIFEST resources of <dll> with the Windows functions LoadLibraryEx (as a data file), EnumResourceNames, FindResource and LoadResource (its class CurlManifestReader)'
+Write-Output "COMMAND: manifest [mt.exe]: $mtCommand"
+
 if ($script:failed) {
     Write-Output 'RESULT: FAILED'
     exit 1
