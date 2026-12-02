@@ -69,9 +69,9 @@ With `NEW VERSION AVAILABLE` the output has lines that start with `NEXT:`, befor
 |-------|--------------|-------------|
 | B) `/curl-build-new-version` | Builds the new version (steps 1 to 11 of the recipe) and opens the pull request. Windows only. | This fork, branch `uipath_skills` |
 | C) `/curl-verify <pull request link>` | Reviews the pull request opened by B) and posts the result as a comment on it. | This fork, branch `uipath_skills` |
-| D) `/curl-update-in-driver` | Updates curl in Driver (step 13 of the recipe). | Not in a repository: a folder on Paul Neata's local machine. Not written yet. |
+| D) `/curl-update-in-driver <pull request link>` | Takes the link of the pull request opened by B). Publishes the curl package to the UiPath-Internal feed if it is not there (step 12 of the recipe) and opens a draft pull request in Driver for each branch the user chooses (step 13). Windows. | Not in a repository: a folder on Paul Neata's local machine |
 
-End the report with this list: the three skills as B), C) and D), one line each, with what the skill does and its repository (the link and the branch, as the `NEXT:` lines give them). Keep D) in the list and say it is not written yet. Propose them only: do not run any of them unless asked. This list is on top of the two or three sentences of the report.
+End the report with this list: the three skills as B), C) and D), one line each, with what the skill does and its repository (the link and the branch, as the `NEXT:` lines give them). For C) and D) say that the skill takes the link of the pull request. Propose them only: do not run any of them unless asked. This list is on top of the two or three sentences of the report.
 
 There are no `NEXT:` lines with `NO NEW VERSION` or `ERROR`: propose nothing then.
 

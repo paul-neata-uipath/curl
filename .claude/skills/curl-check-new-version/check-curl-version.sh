@@ -224,7 +224,7 @@ if [ "$handled_curl_version" != "$latest_curl_version" ] && [ "$newest" = "$late
     echo "NEXT: to build curl $latest_curl_version for UiPath, run these skills, in this order:"
     echo "NEXT: B) /curl-build-new-version - builds the new version (steps 1 to 11 of the recipe) and opens the pull request. Repository: $fork_web_url, branch $SKILLS_BRANCH. Runs on Windows only."
     echo "NEXT: C) /curl-verify <link of the pull request opened by B> - reviews that pull request and posts the result as a comment on it. Repository: $fork_web_url, branch $SKILLS_BRANCH. Runs on Windows."
-    echo "NEXT: D) /curl-update-in-driver - updates curl in Driver (step 13 of the recipe). Not in a repository: a folder on Paul Neata's local machine. This skill is not written yet."
+    echo "NEXT: D) /curl-update-in-driver <link of the pull request opened by B> - publishes the curl package to the UiPath-Internal feed if it is not there (step 12 of the recipe) and opens a draft pull request in Driver for each branch the user chooses (step 13). Not in a repository: a folder on Paul Neata's local machine. Runs on Windows."
     echo "RESULT: NEW VERSION AVAILABLE: curl $latest_curl_version (the last handled version is $handled_curl_version, branch $handled_branch)"
 else
     echo "RESULT: NO NEW VERSION: the last handled curl is $handled_curl_version (branch $handled_branch), the latest stable release is $latest_curl_version"

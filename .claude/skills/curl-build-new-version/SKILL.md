@@ -169,7 +169,7 @@ Lead with the pull request link, or with the step that failed and its output. Th
 - the curl version built, the package version, and the two branches
 - that the binaries passed the verification, or which check failed
 - anything changed besides the versions: tool locations, files that did not port cleanly, a changed file list
-- what comes next: `/curl-verify <the pull request link>` reviews the pull request (it goes back to the `uipath_skills` branch by itself), and then it is the user's turn with step 12 (publish `Compiled\UiPath.Curl.8.23.0.1.nupkg`), step 13 (the Driver pull request, whose link then goes into step 13 of the description) and step 14 (merge the pull request)
+- what comes next: `/curl-verify <the pull request link>` reviews the pull request (it goes back to the `uipath_skills` branch by itself). Then `/curl-update-in-driver <the pull request link>`, a skill of the user's own machine, not of this repository, does step 12 (publishes `Compiled\UiPath.Curl.8.23.0.1.nupkg` if it is not on the feed) and step 13 (the draft Driver pull requests, whose links it puts into step 13 of the description). After that it is the user's turn: test the Driver, and step 14 (merge the pull request)
 
 Delete the copy of the skill when done.
 
