@@ -9,7 +9,8 @@
 # branch starts at the commit of the official release tag (curl-8_22_0). The
 # work itself is done on a revision branch, my_curl-8_22_0_1, which is merged
 # into the version branch through a pull request. So the development of a
-# version is finished once its version branch is no longer at the release tag.
+# version is finished once its version branch is no longer at the release tag,
+# and it is in progress while a revision branch exists and is not merged.
 #
 # Exit code: 0 when the comparison was made (new version or not), 2 on error.
 # Needs only git, grep, sed, sort and awk. gh is used when it is installed and
@@ -189,6 +190,8 @@ fi
 pr_number=""
 pr_state=""
 [ -z "$pull_request" ] || read -r pr_number pr_state <<< "$pull_request"
+pr_merged="no"
+[ "$pr_state" != "MERGED" ] || pr_merged="yes"
 case "$pr_state" in
     MERGED) pr_state=" (merged)" ;;
     OPEN)   pr_state=" (open)" ;;
@@ -197,20 +200,28 @@ case "$pr_state" in
 esac
 pr_link="pull request #$pr_number$pr_state: $fork_web_url/pull/$pr_number"
 
+# Finished means merged. A revision branch that is not merged into the version
+# branch is work in progress, with or without a pull request.
 if [ "$merged" = "yes" ] && [ -n "$pr_number" ]; then
     status="DEVELOPMENT FINISHED: branch $handled_branch has changes merged on top of $handled_tag, $pr_link"
 elif [ "$merged" = "yes" ]; then
     status="DEVELOPMENT FINISHED: branch $handled_branch has changes merged on top of $handled_tag, their pull request was not found"
-elif [ -n "$pr_number" ]; then
+elif [ "$merged" = "unknown" ] && [ "$pr_merged" = "yes" ]; then
     status="DEVELOPMENT FINISHED: branch $revision_branch has $pr_link"
-elif [ -z "$revision_branch" ] && [ "$merged" = "no" ]; then
-    status="DEVELOPMENT STARTED: branch $handled_branch is still at $handled_tag, nothing is merged into it"
-elif [ -z "$revision_branch" ]; then
+elif [ "$merged" = "unknown" ] && [ -n "$pr_number" ]; then
+    status="UNKNOWN: branch $handled_branch could not be compared with the release tag $handled_tag, branch $revision_branch has $pr_link"
+elif [ "$merged" = "unknown" ] && [ -n "$revision_branch" ]; then
+    status="UNKNOWN: branch $handled_branch could not be compared with the release tag $handled_tag, the revision branch is $revision_branch: $branch_link"
+elif [ "$merged" = "unknown" ]; then
     status="UNKNOWN: branch $handled_branch could not be compared with the release tag $handled_tag"
+elif [ -z "$revision_branch" ]; then
+    status="DEVELOPMENT STARTED: branch $handled_branch is still at $handled_tag, nothing is merged into it"
+elif [ -n "$pr_number" ]; then
+    status="DEVELOPMENT IN PROGRESS: branch $revision_branch is not merged into $handled_branch yet, $pr_link"
 elif [ "$pull_requests_checked" = "no" ]; then
-    status="UNKNOWN: the pull requests of branch $revision_branch could not be checked: $branch_link"
+    status="DEVELOPMENT IN PROGRESS: branch $revision_branch is not merged into $handled_branch yet, its pull requests could not be checked: $branch_link"
 else
-    status="DEVELOPMENT UNFINISHED: branch $revision_branch has no pull request: $branch_link"
+    status="DEVELOPMENT IN PROGRESS: branch $revision_branch is not merged into $handled_branch yet and has no pull request: $branch_link"
 fi
 
 echo "STATUS: curl $handled_curl_version: $status"

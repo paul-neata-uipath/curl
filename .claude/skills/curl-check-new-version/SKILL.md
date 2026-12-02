@@ -1,6 +1,6 @@
 ---
 name: curl-check-new-version
-description: Check whether the official curl has a newer stable release than the last one handled in this fork, and how far the work on the handled version is. The last handled version is read from the fork's version branches named like my_curl-8_22_0, and is compared with the highest release tag of https://github.com/curl/curl (release candidates excluded). The development status comes from the revision branch (my_curl-8_22_0_1) and its pull request. Reports the new version against the last handled one, or that there is no new version, plus the status - started, unfinished (with the branch link) or finished (with the pull request link). Runs on the local machine and in a cloud session started by a scheduled task. **Use when** (1) checking if a new curl has to be handled, (2) checking how far the work on the current curl version is, (3) a scheduled task asks for the curl version check. **Example phrases** "curl-check-new-version", "is there a new curl version?", "check for a new curl release", "is the curl build in progress?"
+description: Check whether the official curl has a newer stable release than the last one handled in this fork, and how far the work on the handled version is. The last handled version is read from the fork's version branches named like my_curl-8_22_0, and is compared with the highest release tag of https://github.com/curl/curl (release candidates excluded). The development status comes from the revision branch (my_curl-8_22_0_1) and its pull request. Reports the new version against the last handled one, or that there is no new version, plus the status - started, in progress (the revision branch is not merged yet; with the pull request link, or the branch link when there is no pull request) or finished (merged; with the pull request link). Runs on the local machine and in a cloud session started by a scheduled task. **Use when** (1) checking if a new curl has to be handled, (2) checking how far the work on the current curl version is, (3) a scheduled task asks for the curl version check. **Example phrases** "curl-check-new-version", "is there a new curl version?", "check for a new curl release", "is the curl build in progress?"
 model: opus
 ---
 
@@ -29,11 +29,10 @@ The script needs `git` and network access to github.com. It uses `gh` when it is
    | Found | Status |
    |-------|--------|
    | Something is merged into the version branch | Development finished |
-   | Nothing merged, a revision branch with a pull request | Development finished |
-   | Nothing merged, a revision branch with no pull request | Development unfinished |
+   | Nothing merged, a revision branch, with or without a pull request | Development in progress |
    | Nothing merged, no revision branch | Development started |
 
-   A merged version stays finished when its revision branch was deleted afterwards.
+   Finished means merged: an open pull request is still work in progress. A merged version stays finished when its revision branch was deleted afterwards.
 
    With `gh` the pull request is found by the branch it was merged into, or by its head branch, and its state (merged, open, closed without merging) is printed. Without `gh` it is found among the fork's `refs/pull/<number>/head` refs, as the one that points at the same commit as the revision branch; the state is then not known, and a pull request whose branch was deleted cannot be found.
 4. **Compare.** It prints the highest version branch, both versions, a line that starts with `STATUS:`, and a final line that starts with `RESULT:`. When there is a new version, it prints before the `RESULT:` line the skills to run next, in lines that start with `NEXT:`.
@@ -55,11 +54,13 @@ Then the development status of the last handled version (not of the new one):
 | `STATUS:` line | Say |
 |----------------|-----|
 | `DEVELOPMENT STARTED` | Development started for that version. Add nothing else. |
-| `DEVELOPMENT UNFINISHED` | Development is unfinished, with the GitHub link of the revision branch from the line. If the line says the branch is only in the local clone, say that instead of a link. |
+| `DEVELOPMENT IN PROGRESS` | Development is in progress: the revision branch is not merged into the version branch yet. Give the GitHub link of the pull request from the line, and its state when the line has one. If the line says the branch has no pull request, say that and give the link of the revision branch instead. If the line says the branch is only in the local clone, say that instead of a link. |
 | `DEVELOPMENT FINISHED` | Development is finished, with the GitHub link of the pull request from the line, and its state when the line has one. If the line says the pull request was not found, say it is finished and give no link. |
-| `UNKNOWN` | It is not known whether the development is finished, with the reason from the line, and the branch link when the line has one. |
+| `UNKNOWN` | It is not known whether the development is finished, with the reason from the line, and the pull request or branch link when the line has one. |
 
 With `NO NEW VERSION` and `DEVELOPMENT FINISHED` together, the fork is up to date with the official curl and nothing has to be done: say so.
+
+With `NO NEW VERSION` and `DEVELOPMENT IN PROGRESS` together, there is nothing new to build, but the work on the handled version is not done: say that its pull request is still to be merged.
 
 ### What to run next
 
