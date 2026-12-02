@@ -68,7 +68,7 @@ Say these explicitly, each on the item of its file, also when all is well:
 | `include/curl/curlver.h` | The line the UiPath patch is at, and the line it is at in the previous pull request. |
 | `lib/libcurl.rc` | That it has two changes and their lines: the one that only adds `LIBCURL_VERSION_SUB_PATCH`, and the manifest, from its first line to the end of the file. |
 | `CMakeLists.txt` | That it has a single change, and its line. |
-| `my_BuildAll.cmd`, `my_build_curl.cmd` | Whether the build scripts are exactly the ones of the previous version, apart from the version number, and what differs if not. |
+| `my_BuildAll.cmd`, `my_build_curl.cmd` | Whether the build scripts are exactly the ones of the previous version, apart from the version number, and what differs if not. Also the generator and the toolset of `my_build_curl.cmd`: it must be `-G "Visual Studio 18 2026" -T v145`, the same as the latest Driver. Another toolset is ❌. A change from `-T v143` (the previous pull request) to `-T v145` is expected, not a problem. |
 | `UiPath.Curl.nuspec` | Whether it is identical apart from the version. |
 | `UiPathConfig.cmake` | Whether it is identical. |
 | `Compiled/curl/` | Only the names of the headers that were added, removed, modified, and how many stayed intact. No differences inside them. |

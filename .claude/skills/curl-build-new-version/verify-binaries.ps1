@@ -54,8 +54,8 @@ function Stop-WithError([string]$text) {
     exit 2
 }
 
-# The dumpbin.exe of the newest Visual Studio. The v143 toolset (14.4x), the one
-# curl is built with, is preferred over a newer one.
+# The dumpbin.exe of the newest Visual Studio, from its newest toolset (v145,
+# the one curl is built with).
 function Find-Dumpbin {
     $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
     if (-not (Test-Path $vswhere)) { return $null }
@@ -64,8 +64,6 @@ function Find-Dumpbin {
     $found = @(Get-ChildItem (Join-Path $vsPath 'VC\Tools\MSVC\*\bin\Hostx64\x86\dumpbin.exe') -ErrorAction SilentlyContinue |
         Sort-Object { [version]$_.Directory.Parent.Parent.Parent.Name })
     if ($found.Count -eq 0) { return $null }
-    $v143 = @($found | Where-Object { $_.FullName -match '\\MSVC\\14\.4\d\.' })
-    if ($v143.Count -gt 0) { return $v143[-1].FullName }
     return $found[-1].FullName
 }
 

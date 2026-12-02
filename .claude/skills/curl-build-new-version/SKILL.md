@@ -41,7 +41,7 @@ For curl `8.23.0`, with `8.22.0` the previous version handled in the fork:
    - The version branch exists and nothing is merged into it (it is at the commit of the release tag): a build that was started. Continue it on its revision branch, from the first step that is not done.
    - The version branch has something merged: this version is finished. Stop and say so. A further fix of the same version (`_2`) is not what this skill does.
 4. **Check the tools**, before anything is pushed:
-   - Visual Studio: `"C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe" -latest -prerelease -products * -property installationPath`, and `-property catalog_productLineVersion` for its number. The v143 toolset must be installed: a folder `VC\Tools\MSVC\14.4*` under the installation path.
+   - Visual Studio: `"C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe" -latest -prerelease -products * -property installationPath`, and `-property catalog_productLineVersion` for its number. It must be Visual Studio 2026 (number 18) with the v145 toolset installed: a folder `VC\Tools\MSVC\14.5*` under the installation path. This is what the latest Driver is built with. If it is missing, stop: do not build with another Visual Studio or toolset.
    - CMake: `cmake --version`.
    - nuget.exe: the `nuget.exe` in the copy of this skill. It is committed on the `uipath_skills` branch, so the build does not need a clone of the Driver repository.
    - `gh auth status`.
@@ -89,7 +89,8 @@ The first command lists what will be ported: `Compiled/curl.targets` must be in 
 If nothing is merged into the previous version branch, use its highest revision branch in place of it. Where a file does not apply cleanly, keep the new official code and add the UiPath changes to it by hand. Then:
 
 - **Set the version** in the four files of the recipe: `UiPath.Curl.nuspec` (`<version>8.23.0.1</version>` and `branch="8_23_0_1"`), `my_BuildAll.cmd` (`set CRT_VERSION=8.23.0.1`), `include/curl/curlver.h` (`LIBCURL_VERSION_SUB_PATCH` is the revision; the three numbers above it come from the official code and must already be the new version) and `lib/libcurl.rc` (it takes the version from `curlver.h`; check the UiPath manifest block is there).
-- **Set the location of Visual Studio** of this machine: `set VS=` in `my_build_curl.cmd` is the installation path found above. `my_build_curl.cmd` builds with `-G "Visual Studio 18 2026" -T v143`. Keep that when Visual Studio 18 is installed. With only Visual Studio 17 (2022), use the `Visual Studio 17 2022` generator the script keeps in its comments. With any other version, stop and ask.
+- **Set the location of Visual Studio** of this machine: `set VS=` in `my_build_curl.cmd` is the installation path found above.
+- **Build with Visual Studio 2026 and the v145 toolset**, the same as the latest Driver (`<PlatformToolset>v145</PlatformToolset>` in `Common/DriverCppToolset.props` on the Driver develop branch). The two `cmake ..` commands of `my_build_curl.cmd` must have `-G "Visual Studio 18 2026" -T v145`. The script of 8.22.0.1 has `-T v143`: change it in both commands, and change the comments of the script that name the v143 toolset so they name v145 and the Driver. If the script already has `-T v145`, leave it as it is.
 - **Use the nuget.exe of the `uipath_skills` branch** in `my_BuildAll.cmd`. If the script still has the line `set NUGET_EXE=c:\src\driver\.nuget\nuget.exe`, comment it and put the new location under it, with a comment that says where that nuget.exe comes from:
 
   ```bat

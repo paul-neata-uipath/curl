@@ -47,7 +47,7 @@ Note: Starting with curl 8.17.0, the build system changed from winbuild/nmake to
   - CMake notes:
     - UiPathConfig.cmake contains UiPath-specific settings (MACHINE, P_ARCH definitions, PDB generation, custom library naming)
     - Linker-generated manifest is disabled via /MANIFEST:NO in UiPathConfig.cmake (we use our own manifest embedded in libcurl.rc)
-    - my_build_curl.cmd uses CMake with the Visual Studio 18 2026 generator and the `-T v143` toolset (the one used by VS 2022), so that we don't have compatibility issues with the VS 2022 runtime. The old VS 2022 generator lines are kept commented in the script. Starting with 8.22.0.1 the build machine needs VS 2026 with the v143 toolset installed (VC\Tools\MSVC\14.44.35207).
+    - The build must be done with Visual Studio 2026 with the v145 toolset, the same as the latest Driver (`<PlatformToolset>v145</PlatformToolset>` in `Common/DriverCppToolset.props` on the Driver develop branch). my_build_curl.cmd uses CMake with the Visual Studio 18 2026 generator and the `-T v145` toolset. The build machine needs VS 2026 with the v145 toolset installed (VC\Tools\MSVC\14.5x). Up to 8.22.0.1 the build was done with the v143 toolset (the one of VS 2022).
 
 7. Commit everything on git: `git add . && git commit -m "Port curl X changes to Y"`
 
