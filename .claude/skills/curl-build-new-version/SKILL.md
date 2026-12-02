@@ -86,7 +86,9 @@ git diff --binary curl-8_22_0 origin/my_curl-8_22_0 -- . ':!Compiled/curl/' ':!C
 
 The first command lists what will be ported: `Compiled/curl.targets` must be in the list, and nothing else from `Compiled/`.
 
-If nothing is merged into the previous version branch, use its highest revision branch in place of it. Where a file does not apply cleanly, keep the new official code and add the UiPath changes to it by hand. Then:
+If nothing is merged into the previous version branch, use its highest revision branch in place of it. Where a file does not apply cleanly, keep the new official code and add the UiPath changes to it by hand.
+
+Make the changes below with the Edit tool, not with `sed -i`: `UiPath.Curl.nuspec`, `my_BuildAll.cmd` and `my_build_curl.cmd` have CRLF line endings, and `sed -i` of Git Bash rewrites the whole file with LF. After the changes, `git diff --stat` must show only a few lines for each file. Then:
 
 - **Set the version** in the four files of the recipe: `UiPath.Curl.nuspec` (`<version>8.23.0.1</version>` and `branch="8_23_0_1"`), `my_BuildAll.cmd` (`set CRT_VERSION=8.23.0.1`), `include/curl/curlver.h` (`LIBCURL_VERSION_SUB_PATCH` is the revision; the three numbers above it come from the official code and must already be the new version) and `lib/libcurl.rc` (it takes the version from `curlver.h`; check the UiPath manifest block is there).
 - **Set the location of Visual Studio** of this machine: `set VS=` in `my_build_curl.cmd` is the installation path found above.
@@ -109,13 +111,20 @@ If nothing is merged into the previous version branch, use its highest revision 
 
 **8. Build.** First put nuget.exe where `my_BuildAll.cmd` looks for it: copy it from the copy of this skill to `.claude\skills\curl-build-new-version\nuget.exe` in the working tree. The revision branch does not have that file, and `*.exe` is in `.gitignore`, so git does not see it: check with `git status --short` that it is not listed.
 
-Then, with the PowerShell tool, from the repository root, with a timeout of 10 minutes (the build takes 2 to 3):
+Then, with the PowerShell tool, with a timeout of 10 minutes (the build takes 2 to 3). `<repository root>` is the Windows path of the clone, such as `C:\src\curl`:
 
 ```powershell
-cmd /c my_BuildAll.cmd; "exit code: $LASTEXITCODE"
+Set-Location <repository root>
+cmd /c "set NoDefaultCurrentDirectoryInExePath=&& my_BuildAll.cmd" > "$env:TEMP\curl_build.log" 2>&1; "exit code: $LASTEXITCODE"
+Select-String -Path "$env:TEMP\curl_build.log" -Pattern 'SUCCEEDED|FAILED|\*\*\* ERROR|Successfully created|compiler identification' | ForEach-Object { $_.Line }
 ```
 
-The build is good when the exit code is 0 and the output has `Compile script SUCCEEDED` and the two packages are in `Compiled/`. Delete the nuget.exe put in the working tree after the build, good or not.
+Keep both parts of the command as they are:
+
+- `Set-Location`: the PowerShell tool is not always in the repository root, and then `my_BuildAll.cmd` is not found.
+- `set NoDefaultCurrentDirectoryInExePath=&&` (no space before `&&`): Claude Code sets this variable to 1, and with it `cmd` does not look for a script in the current folder. `my_BuildAll.cmd` calls `my_build_curl.cmd` by its name alone, so without this the build stops at once with `'my_build_curl.cmd' is not recognized as an internal or external command` and `*** ERROR: cannot build curl`. Clearing the variable for this one `cmd` puts the usual lookup back. Do not change the build scripts for it.
+
+The whole output goes to the log file; read the file when the build fails. The build is good when the exit code is 0 and the output has `Compile script SUCCEEDED` and the two packages are in `Compiled/`. The `compiler identification` lines must say `MSVC 19.5x`, the compiler of the v145 toolset. Delete the nuget.exe put in the working tree after the build, good or not.
 
 **9. Commit the build output:** `git add . && git commit -m "Added compiled stuff to git"`. The files must be the ones in step 9 of the recipe: the two `UiPath.Curl.8.23.0.1` packages, `Compiled/curl/`, and the `.dll`, `.lib` and `.pdb` of `libcurl_x64` and `libcurl_x86`.
 
