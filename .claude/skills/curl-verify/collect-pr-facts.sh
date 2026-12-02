@@ -450,6 +450,30 @@ while IFS= read -r path; do
 done <<< "$paths"
 [ -n "$headers_done" ] || compare_headers
 
+# The generator and the toolset curl is built with: a check of its own.
+# They must be the ones of the latest Driver (Common/DriverCppToolset.props on its develop branch).
+EXPECTED_GENERATOR='-G "Visual Studio 18 2026" -T v145'
+begin_file "(the build toolset, from my_build_curl.cmd)"
+build_script="$(git_ show "$pr_sha:my_build_curl.cmd" 2>/dev/null | tr -d '\r')"
+if [ -z "$build_script" ]; then
+    check ERROR "my_build_curl.cmd is not in the pull request, so the toolset cannot be checked"
+else
+    # The -G options of the lines that are not comments.
+    generators="$(echo "$build_script" | grep -iv '^[[:space:]]*rem\b' | grep -o -- '-G "[^"]*"\( *-T *[A-Za-z0-9_]*\)\?' | sed 's/  */ /g')"
+    count="$(echo "$generators" | grep -c . || true)"
+    different="$(echo "$generators" | grep -vxF -- "$EXPECTED_GENERATOR" | sort -u | paste -sd ';' - | sed 's/;/; /g')"
+    if [ "$count" = "0" ]; then
+        check ERROR "no cmake command with a -G option was found; $EXPECTED_GENERATOR is expected"
+    elif [ -n "$different" ]; then
+        check ERROR "curl is built with: $different. It must be $EXPECTED_GENERATOR (Visual Studio 2026 with the v145 toolset, the same as the latest Driver)"
+    elif [ "$count" != "2" ]; then
+        check WARN "$count cmake commands have $EXPECTED_GENERATOR; 2 are expected, one for x86 and one for x64"
+    else
+        check OK "both cmake commands (x86 and x64) have $EXPECTED_GENERATOR: Visual Studio 2026 with the v145 toolset, the same as the latest Driver"
+    fi
+fi
+end_file
+
 echo
 echo "SECTION 1: $section_status"
 
