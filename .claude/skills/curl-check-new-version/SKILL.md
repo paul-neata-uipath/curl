@@ -1,10 +1,10 @@
 ---
 name: curl-check-new-version
-description: Check whether the official curl has a newer stable release than the last one handled in this fork. The last handled version is read from the fork's branches named like my_curl-8_22_0_1, and is compared with the highest release tag of https://github.com/curl/curl (release candidates excluded). Reports the new version against the last handled one, or that there is no new version. Runs on the local machine and in a cloud session started by a scheduled task. **Use when** (1) checking if a new curl has to be handled, (2) a scheduled task asks for the curl version check. **Example phrases** "curl-check-new-version", "is there a new curl version?", "check for a new curl release"
+description: Check whether the official curl has a newer stable release than the last one handled in this fork, and how far the work on the handled version is. The last handled version is read from the fork's version branches named like my_curl-8_22_0, and is compared with the highest release tag of https://github.com/curl/curl (release candidates excluded). The development status comes from the revision branch (my_curl-8_22_0_1) and its pull request. Reports the new version against the last handled one, or that there is no new version, plus the status - started, unfinished (with the branch link) or finished (with the pull request link). Runs on the local machine and in a cloud session started by a scheduled task. **Use when** (1) checking if a new curl has to be handled, (2) checking how far the work on the current curl version is, (3) a scheduled task asks for the curl version check. **Example phrases** "curl-check-new-version", "is there a new curl version?", "check for a new curl release", "is the curl build in progress?"
 model: opus
 ---
 
-Report whether the official curl has a newer stable release than the last version handled in this fork.
+Report whether the official curl has a newer stable release than the last version handled in this fork, and how far the work on the handled version is.
 
 ## Run
 
@@ -16,24 +16,49 @@ bash .claude/skills/curl-check-new-version/check-curl-version.sh
 
 Do not start it from PowerShell: there `bash` can be the WSL launcher, which does not see the repo the same way.
 
-The script needs `git` and network access to github.com. It changes nothing in the repo and does not fetch.
+The script needs `git` and network access to github.com. It uses `gh` when it is installed and logged in, and works without it. It changes nothing in the repo and does not fetch.
 
 ## What it does
 
-1. **Last handled version.** A curl version is handled when the fork has a branch for it, named `my_curl-<major>_<minor>_<patch>` with an optional `_<revision>`: `my_curl-8_22_0`, `my_curl-8_22_0_1`. The script collects these branches from the local clone (local and remote-tracking branches) and from the `origin` remote, and takes the highest version. Branches with any other suffix, such as `my_curl-8_18_0_temp`, are left out. The revision is not part of the curl version: branch `my_curl-8_22_0_1` is curl `8.22.0`.
+1. **Last handled version.** A curl version is handled when the fork has a version branch for it, named `my_curl-<major>_<minor>_<patch>`: `my_curl-8_22_0`. The script collects these branches from the local clone (local and remote-tracking branches) and from the `origin` remote, and takes the highest version. Branches with anything after the three numbers are left out here: the revision branches (`my_curl-8_22_0_1`) and branches such as `my_curl-8_18_0_temp`.
 2. **Latest stable version.** It lists the tags of https://github.com/curl/curl and keeps only the stable release tags, of the form `curl-8_23_0`. Release candidates (`rc-8_24_0-1`), old pre-releases (`curl-7_9_7-pre2`) and `tiny-curl-*` tags are left out. The highest version wins. If the tag list cannot be read, it falls back to the repository's "latest release" link.
-3. **Compare.** It prints the highest handled branch, both versions, and a final line that starts with `RESULT:`.
+3. **Development status of the handled version.** The version branch `my_curl-8_22_0` starts at the commit of the official release tag `curl-8_22_0`. The work is done on a revision branch, `my_curl-8_22_0_1`, which is merged into the version branch through a pull request. So something is merged into the version branch exactly when it is no longer at the commit of the release tag, and the script compares the two commits. It also looks for the revision branch of the handled version (the highest revision if there are more) and for a pull request in the fork:
+
+   | Found | Status |
+   |-------|--------|
+   | Something is merged into the version branch | Development finished |
+   | Nothing merged, a revision branch with a pull request | Development finished |
+   | Nothing merged, a revision branch with no pull request | Development unfinished |
+   | Nothing merged, no revision branch | Development started |
+
+   A merged version stays finished when its revision branch was deleted afterwards.
+
+   With `gh` the pull request is found by the branch it was merged into, or by its head branch, and its state (merged, open, closed without merging) is printed. Without `gh` it is found among the fork's `refs/pull/<number>/head` refs, as the one that points at the same commit as the revision branch; the state is then not known, and a pull request whose branch was deleted cannot be found.
+4. **Compare.** It prints the highest version branch, both versions, a line that starts with `STATUS:`, and a final line that starts with `RESULT:`.
 
 ## Report
 
-Base the answer on the `RESULT:` line and keep it to one or two sentences:
+Base the answer on the `RESULT:` and `STATUS:` lines and keep it to two or three sentences.
+
+First the result:
 
 | `RESULT:` line | Exit code | Say |
 |----------------|-----------|-----|
 | `NEW VERSION AVAILABLE` | 0 | A new curl version is available: the new version, the last handled version, and the branch it was read from. |
 | `NO NEW VERSION` | 0 | There is no new curl version: the last handled version and the latest stable release. |
-| `ERROR` | 2 | The check could not be made, with the reason from the script. Never report "no new version" in this case. |
+| `ERROR` | 2 | The check could not be made, with the reason from the script. Never report "no new version" in this case. There is no `STATUS:` line. |
+
+Then the development status of the last handled version (not of the new one):
+
+| `STATUS:` line | Say |
+|----------------|-----|
+| `DEVELOPMENT STARTED` | Development started for that version. Add nothing else. |
+| `DEVELOPMENT UNFINISHED` | Development is unfinished, with the GitHub link of the revision branch from the line. If the line says the branch is only in the local clone, say that instead of a link. |
+| `DEVELOPMENT FINISHED` | Development is finished, with the GitHub link of the pull request from the line, and its state when the line has one. If the line says the pull request was not found, say it is finished and give no link. |
+| `UNKNOWN` | It is not known whether the development is finished, with the reason from the line, and the branch link when the line has one. |
+
+With `NO NEW VERSION` and `DEVELOPMENT FINISHED` together, the fork is up to date with the official curl and nothing has to be done: say so.
 
 If the output has a `note:` line saying the branches of `origin` could not be listed, add that the last handled version comes from the local clone only and may be out of date.
 
-When a scheduled task asks for the result to be sent somewhere (a Slack message, for example), send that same short report.
+When a scheduled task asks for the result to be sent somewhere (a Slack message, for example), send that same short report, status included.
