@@ -36,7 +36,7 @@ The script needs `git` and network access to github.com. It uses `gh` when it is
    A merged version stays finished when its revision branch was deleted afterwards.
 
    With `gh` the pull request is found by the branch it was merged into, or by its head branch, and its state (merged, open, closed without merging) is printed. Without `gh` it is found among the fork's `refs/pull/<number>/head` refs, as the one that points at the same commit as the revision branch; the state is then not known, and a pull request whose branch was deleted cannot be found.
-4. **Compare.** It prints the highest version branch, both versions, a line that starts with `STATUS:`, and a final line that starts with `RESULT:`.
+4. **Compare.** It prints the highest version branch, both versions, a line that starts with `STATUS:`, and a final line that starts with `RESULT:`. When there is a new version, it prints before the `RESULT:` line the skills to run next, in lines that start with `NEXT:`.
 
 ## Report
 
@@ -46,7 +46,7 @@ First the result:
 
 | `RESULT:` line | Exit code | Say |
 |----------------|-----------|-----|
-| `NEW VERSION AVAILABLE` | 0 | A new curl version is available: the new version, the last handled version, and the branch it was read from. |
+| `NEW VERSION AVAILABLE` | 0 | A new curl version is available: the new version, the last handled version, and the branch it was read from. After the development status, add the skills to run next (see "What to run next"). |
 | `NO NEW VERSION` | 0 | There is no new curl version: the last handled version and the latest stable release. |
 | `ERROR` | 2 | The check could not be made, with the reason from the script. Never report "no new version" in this case. There is no `STATUS:` line. |
 
@@ -61,6 +61,20 @@ Then the development status of the last handled version (not of the new one):
 
 With `NO NEW VERSION` and `DEVELOPMENT FINISHED` together, the fork is up to date with the official curl and nothing has to be done: say so.
 
+### What to run next
+
+With `NEW VERSION AVAILABLE` the output has lines that start with `NEXT:`, before the `RESULT:` line. They list the skills that handle the new version, in order, each with the repository it is in:
+
+| Skill | What it does | Where it is |
+|-------|--------------|-------------|
+| B) `/curl-build-new-version` | Builds the new version (steps 1 to 11 of the recipe) and opens the pull request. Windows only. | This fork, branch `uipath_skills` |
+| C) `/curl-verify <pull request link>` | Reviews the pull request opened by B) and posts the result as a comment on it. | This fork, branch `uipath_skills` |
+| D) `/curl-update-in-driver` | Updates curl in Driver (step 13 of the recipe). | Not in a repository: a folder on Paul Neata's local machine. Not written yet. |
+
+End the report with this list: the three skills as B), C) and D), one line each, with what the skill does and its repository (the link and the branch, as the `NEXT:` lines give them). Keep D) in the list and say it is not written yet. Propose them only: do not run any of them unless asked. This list is on top of the two or three sentences of the report.
+
+There are no `NEXT:` lines with `NO NEW VERSION` or `ERROR`: propose nothing then.
+
 If the output has a `note:` line saying the branches of `origin` could not be listed, add that the last handled version comes from the local clone only and may be out of date.
 
-When a scheduled task asks for the result to be sent somewhere (a Slack message, for example), send that same short report, status included.
+When a scheduled task asks for the result to be sent somewhere (a Slack message, for example), send that same short report, status included, and with the list of the skills to run next when there is a new version.

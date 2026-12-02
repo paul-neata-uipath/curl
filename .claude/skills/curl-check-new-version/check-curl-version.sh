@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Compares the last curl version handled in this fork with the latest stable
 # curl release tag of https://github.com/curl/curl, and reports how far the
-# work on the handled version is. Prints a STATUS line and a RESULT line.
+# work on the handled version is. Prints a STATUS line and a RESULT line, and,
+# when there is a new version, NEXT lines with the skills to run for it.
 #
 # A curl version is "handled" when the fork has a version branch for it, named
 # my_curl-<major>_<minor>_<patch>, for example my_curl-8_22_0. The version
@@ -19,6 +20,8 @@ set -u
 
 CURL_REPO_URL="https://github.com/curl/curl"
 FORK_REMOTE="origin"
+# The branch of the fork that has the skills.
+SKILLS_BRANCH="uipath_skills"
 # Leaves out the revision branches (my_curl-8_22_0_1) and branches such as
 # my_curl-8_18_0_temp.
 VERSION_BRANCH_PATTERN='^my_curl-[0-9]+_[0-9]+_[0-9]+$'
@@ -216,6 +219,12 @@ echo "STATUS: curl $handled_curl_version: $status"
 newest="$(printf '%s\n%s\n' "$handled_curl_version" "$latest_curl_version" | highest_version)"
 
 if [ "$handled_curl_version" != "$latest_curl_version" ] && [ "$newest" = "$latest_curl_version" ]; then
+    # What to run next, and the repository each skill is in. The letters are the
+    # ones of the last section of the pull request description (A is this check).
+    echo "NEXT: to build curl $latest_curl_version for UiPath, run these skills, in this order:"
+    echo "NEXT: B) /curl-build-new-version - builds the new version (steps 1 to 11 of the recipe) and opens the pull request. Repository: $fork_web_url, branch $SKILLS_BRANCH. Runs on Windows only."
+    echo "NEXT: C) /curl-verify <link of the pull request opened by B> - reviews that pull request and posts the result as a comment on it. Repository: $fork_web_url, branch $SKILLS_BRANCH. Runs on Windows."
+    echo "NEXT: D) /curl-update-in-driver - updates curl in Driver (step 13 of the recipe). Not in a repository: a folder on Paul Neata's local machine. This skill is not written yet."
     echo "RESULT: NEW VERSION AVAILABLE: curl $latest_curl_version (the last handled version is $handled_curl_version, branch $handled_branch)"
 else
     echo "RESULT: NO NEW VERSION: the last handled curl is $handled_curl_version (branch $handled_branch), the latest stable release is $latest_curl_version"
