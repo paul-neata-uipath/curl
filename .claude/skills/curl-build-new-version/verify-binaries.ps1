@@ -1,34 +1,52 @@
-# Verifies the curl binaries built into the Compiled folder (step 10 of the
-# build recipe), for libcurl_x64.dll and libcurl_x86.dll:
-#   - the Compiled folder has the files that must be committed
-#   - the version from the file properties is the expected one
-#   - the binary is not linked on the C runtime (MSVCR, VCRUNTIME, UCRT)
-#   - it has a single RT_MANIFEST resource, with ID 2, holding the correct
-#     side-by-side manifest
+# Verifies the curl binaries of a Compiled folder (step 10 of the build recipe),
+# for libcurl_x64.dll and libcurl_x86.dll. Each of the three checks of the
+# recipe is done twice, with two different tools:
+#
+#   version   the version from the file properties is the expected one
+#               - FileVersionInfo        (.NET, the version resource through the Windows API)
+#               - Explorer properties    (what the Properties dialog of the file shows)
+#   runtime   the binary is not linked on the C runtime (MSVCR, VCRUNTIME, UCRT)
+#               - dumpbin /imports       (the command of the recipe)
+#               - PE import table        (the import tables read from the file by this script)
+#   manifest  a single RT_MANIFEST resource, with ID 2, holding the correct
+#             side-by-side manifest
+#               - resource API           (the resources enumerated through the Windows API)
+#               - mt.exe                 (the manifest tool of the Windows SDK)
+#
+# It also checks that the Compiled folder has the files that must be committed.
 #
 # Usage (Windows PowerShell 5.1 or newer):
 #   powershell -NoProfile -ExecutionPolicy Bypass -File verify-binaries.ps1 -CompiledDir Compiled -Version 8.23.0.1
 #
-# Prints a PASS or FAIL line for each check, the dumpbin.exe it used, and a
-# final line that starts with RESULT:. Exit code: 0 passed, 1 failed, 2 error.
+# Prints one line for each check and tool:
+#   PASS|FAIL|SKIP: <file>: <check> [<tool>]: <what was found>
+# SKIP means the tool is not on this machine. Then the dumpbin.exe it used, and
+# a final line that starts with RESULT:. The result is PASSED when nothing
+# failed and every check passed with at least one tool.
+# Exit code: 0 passed, 1 failed, 2 error.
 
 param(
     [Parameter(Mandatory = $true)][string]$CompiledDir,
     [Parameter(Mandatory = $true)][string]$Version,
     # Found with vswhere when it is not given.
-    [string]$Dumpbin
+    [string]$Dumpbin,
+    # Found in the Windows SDK when it is not given.
+    [string]$Mt
 )
 
 $ErrorActionPreference = 'Stop'
 $script:failed = $false
+$script:passedChecks = @{}
 
-function Write-Check([bool]$ok, [string]$text) {
-    if ($ok) {
-        Write-Output "PASS: $text"
-    } else {
-        Write-Output "FAIL: $text"
-        $script:failed = $true
-    }
+function Write-Check([string]$state, [string]$file, [string]$check, [string]$tool, [string]$text) {
+    Write-Output "${state}: ${file}: $check [$tool]: $text"
+    if ($state -eq 'FAIL') { $script:failed = $true }
+    if ($state -eq 'PASS') { $script:passedChecks["$file/$check"] = $true }
+}
+
+function Get-State([bool]$ok) {
+    if ($ok) { return 'PASS' }
+    return 'FAIL'
 }
 
 function Stop-WithError([string]$text) {
@@ -49,6 +67,82 @@ function Find-Dumpbin {
     $v143 = @($found | Where-Object { $_.FullName -match '\\MSVC\\14\.4\d\.' })
     if ($v143.Count -gt 0) { return $v143[-1].FullName }
     return $found[-1].FullName
+}
+
+# The mt.exe of the newest Windows SDK.
+function Find-Mt {
+    $found = @(Get-ChildItem (Join-Path ${env:ProgramFiles(x86)} 'Windows Kits\10\bin\*\x64\mt.exe') -ErrorAction SilentlyContinue |
+        Sort-Object { [version]$_.Directory.Parent.Name })
+    if ($found.Count -eq 0) { return $null }
+    return $found[-1].FullName
+}
+
+# The version the Properties dialog of Explorer shows for a file.
+function Get-ExplorerFileVersion([string]$path) {
+    $shell = New-Object -ComObject Shell.Application
+    $item = $shell.Namespace((Split-Path $path)).ParseName((Split-Path $path -Leaf))
+    return [string]$item.ExtendedProperty('System.FileVersion')
+}
+
+# The names of the DLLs a binary imports, read from its import table and its
+# delay-load import table.
+function Get-PeImports([string]$path) {
+    $bytes = [IO.File]::ReadAllBytes($path)
+    $pe = [BitConverter]::ToInt32($bytes, 0x3C)
+    if ([BitConverter]::ToUInt32($bytes, $pe) -ne 0x4550) { throw "$path is not a PE file" }
+    $sectionCount = [BitConverter]::ToUInt16($bytes, $pe + 6)
+    $optionalHeader = $pe + 24
+    $sections = $optionalHeader + [BitConverter]::ToUInt16($bytes, $pe + 20)
+    # The data directories start after 112 bytes in a 64-bit (PE32+) header, 96 in a 32-bit one.
+    $directories = $optionalHeader + 96
+    if ([BitConverter]::ToUInt16($bytes, $optionalHeader) -eq 0x20B) { $directories = $optionalHeader + 112 }
+
+    $toOffset = {
+        param([long]$rva)
+        for ($i = 0; $i -lt $sectionCount; $i++) {
+            $section = $sections + 40 * $i
+            [long]$start = [BitConverter]::ToUInt32($bytes, $section + 12)
+            [long]$size = [Math]::Max([BitConverter]::ToUInt32($bytes, $section + 8), [BitConverter]::ToUInt32($bytes, $section + 16))
+            if ($rva -ge $start -and $rva -lt $start + $size) {
+                return [int]($rva - $start + [BitConverter]::ToUInt32($bytes, $section + 20))
+            }
+        }
+        throw "address $rva of $path is in no section"
+    }
+
+    $names = @()
+    # Directory 1: imports, 20 bytes each, the name at 12. Directory 13: delay-load imports, 32 bytes each, the name at 4.
+    foreach ($table in @(@{ Index = 1; Size = 20; Name = 12 }, @{ Index = 13; Size = 32; Name = 4 })) {
+        [long]$tableRva = [BitConverter]::ToUInt32($bytes, $directories + 8 * $table.Index)
+        if ($tableRva -eq 0) { continue }
+        $entry = & $toOffset $tableRva
+        while ($true) {
+            [long]$nameRva = [BitConverter]::ToUInt32($bytes, $entry + $table.Name)
+            if ($nameRva -eq 0) { break }
+            $start = & $toOffset $nameRva
+            $end = [Array]::IndexOf($bytes, [byte]0, $start)
+            $names += [Text.Encoding]::ASCII.GetString($bytes, $start, $end - $start)
+            $entry += $table.Size
+        }
+    }
+    return $names
+}
+
+# Says in one line what a side-by-side manifest holds, and whether it is the
+# correct one for the binary.
+function Test-Manifest([string]$xmlText, [string]$name, [string]$processor) {
+    try {
+        $manifest = [xml]$xmlText
+    } catch {
+        return @{ Ok = $false; Text = "the manifest is not valid XML: $xmlText" }
+    }
+    $identity = $manifest.assembly.assemblyIdentity
+    $ok = $identity.name -eq $name -and $identity.version -eq $Version -and
+        $identity.processorArchitecture -eq $processor -and $manifest.assembly.file.name -eq "$name.dll"
+    return @{
+        Ok   = $ok
+        Text = "name=$($identity.name) version=$($identity.version) processorArchitecture=$($identity.processorArchitecture) file=$($manifest.assembly.file.name)"
+    }
 }
 
 # Reads the RT_MANIFEST resources of a binary without running any of its code.
@@ -112,11 +206,16 @@ public static class CurlManifestReader
 
 if ($Version -notmatch '^\d+\.\d+\.\d+\.[1-9]\d*$') { Stop-WithError "the version must have four numbers, the fourth not 0, like 8.23.0.1: '$Version'" }
 if (-not (Test-Path $CompiledDir -PathType Container)) { Stop-WithError "the folder '$CompiledDir' does not exist" }
-$CompiledDir = (Resolve-Path $CompiledDir).Path
+$CompiledDir = (Get-Item -LiteralPath $CompiledDir).FullName
+# The long form of the path: Explorer does not take a short (8.3) one, such as C:\Users\PAUL~1.NEA.
+Add-Type -Namespace CurlVerify -Name Native -MemberDefinition '[DllImport("kernel32.dll", CharSet = CharSet.Unicode)] public static extern uint GetLongPathName(string shortPath, System.Text.StringBuilder longPath, uint size);'
+$longPath = New-Object Text.StringBuilder 1024
+if ([CurlVerify.Native]::GetLongPathName($CompiledDir, $longPath, 1024) -gt 0) { $CompiledDir = $longPath.ToString() }
 
 if (-not $Dumpbin) { $Dumpbin = Find-Dumpbin }
-if (-not $Dumpbin -or -not (Test-Path $Dumpbin)) { Stop-WithError 'dumpbin.exe was not found: pass it with -Dumpbin' }
-Write-Output "dumpbin: $Dumpbin"
+if ($Dumpbin -and -not (Test-Path $Dumpbin)) { $Dumpbin = $null }
+if (-not $Mt) { $Mt = Find-Mt }
+if ($Mt -and -not (Test-Path $Mt)) { $Mt = $null }
 
 # --- The files that must be committed ----------------------------------------
 $expectedFiles = @(
@@ -125,45 +224,90 @@ $expectedFiles = @(
     'libcurl_x86.dll', 'libcurl_x86.lib', 'libcurl_x86.pdb'
 )
 foreach ($file in $expectedFiles) {
-    Write-Check (Test-Path (Join-Path $CompiledDir $file) -PathType Leaf) "Compiled has $file"
+    $present = Test-Path (Join-Path $CompiledDir $file) -PathType Leaf
+    Write-Check (Get-State $present) $file 'file' 'Compiled folder' $(if ($present) { 'present' } else { 'missing' })
 }
 $otherPackages = @(Get-ChildItem (Join-Path $CompiledDir '*.nupkg') | Where-Object { $_.Name -notlike "UiPath.Curl.$Version.*" })
-Write-Check ($otherPackages.Count -eq 0) "Compiled has no package of another version$(if ($otherPackages.Count) { ': ' + ($otherPackages.Name -join ', ') })"
+foreach ($package in $otherPackages) {
+    Write-Check 'FAIL' $package.Name 'file' 'Compiled folder' 'a package of another version'
+}
 
 # --- The two binaries ---------------------------------------------------------
 # The processorArchitecture of the manifest is ia64 for the x64 binary: this is
 # how the recipe and the UiPath Driver have it.
+$runtimePattern = '^(msvc|vcruntime|ucrtbase|api-ms-win-crt)'
 foreach ($binary in @(@{ Arch = 'x64'; Processor = 'ia64' }, @{ Arch = 'x86'; Processor = 'x86' })) {
     $name = "libcurl_$($binary.Arch)"
-    $path = Join-Path $CompiledDir "$name.dll"
+    $file = "$name.dll"
+    $path = Join-Path $CompiledDir $file
     if (-not (Test-Path $path -PathType Leaf)) { continue }
 
+    # version
     $info = (Get-Item $path).VersionInfo
     $fileVersion = "$($info.FileMajorPart).$($info.FileMinorPart).$($info.FileBuildPart).$($info.FilePrivatePart)"
-    Write-Check ($fileVersion -eq $Version) "$name.dll: file version is $fileVersion"
+    Write-Check (Get-State ($fileVersion -eq $Version)) $file 'version' 'FileVersionInfo' $fileVersion
+    try {
+        $explorerVersion = Get-ExplorerFileVersion $path
+        Write-Check (Get-State ($explorerVersion -eq $Version)) $file 'version' 'Explorer properties' $explorerVersion
+    } catch {
+        Write-Check 'SKIP' $file 'version' 'Explorer properties' "Explorer could not be asked: $($_.Exception.Message)"
+    }
 
-    $imports = @(& $Dumpbin /nologo /imports $path | Where-Object { $_ -match '^\s+\S+\.dll\s*$' } | ForEach-Object { $_.Trim() })
-    $runtime = @($imports | Where-Object { $_ -match '^(msvc|vcruntime|ucrtbase|api-ms-win-crt)' })
-    Write-Check ($imports.Count -gt 0 -and $runtime.Count -eq 0) "$name.dll: not linked on the C runtime, imports $($imports -join ', ')"
+    # runtime
+    foreach ($tool in @('dumpbin /imports', 'PE import table')) {
+        if ($tool -eq 'dumpbin /imports') {
+            if (-not $Dumpbin) { Write-Check 'SKIP' $file 'runtime' $tool 'dumpbin.exe was not found'; continue }
+            $imports = @(& $Dumpbin /nologo /imports $path | Where-Object { $_ -match '^\s+\S+\.dll\s*$' } | ForEach-Object { $_.Trim() })
+        } else {
+            $imports = @(Get-PeImports $path)
+        }
+        $runtime = @($imports | Where-Object { $_ -match $runtimePattern })
+        $text = "imports $($imports -join ', ')"
+        if ($runtime.Count -gt 0) { $text = "linked on the C runtime ($($runtime -join ', ')), $text" }
+        Write-Check (Get-State ($imports.Count -gt 0 -and $runtime.Count -eq 0)) $file 'runtime' $tool $text
+    }
 
+    # manifest
     $manifests = @([CurlManifestReader]::Read($path))
     $ids = @($manifests | ForEach-Object { $_.Split("`t", 2)[0] })
-    Write-Check ($manifests.Count -eq 1 -and $ids[0] -eq '2') "$name.dll: a single RT_MANIFEST resource, with ID 2 (found: $(if ($ids.Count) { $ids -join ', ' } else { 'none' }))"
-    if ($manifests.Count -lt 1) { continue }
+    $idsText = 'none'
+    if ($ids.Count -gt 0) { $idsText = $ids -join ', ' }
+    $single = $manifests.Count -eq 1 -and $ids[0] -eq '2'
+    if ($manifests.Count -lt 1) {
+        Write-Check 'FAIL' $file 'manifest' 'resource API' 'no RT_MANIFEST resource'
+    } else {
+        $result = Test-Manifest $manifests[0].Split("`t", 2)[1] $name $binary.Processor
+        Write-Check (Get-State ($single -and $result.Ok)) $file 'manifest' 'resource API' "RT_MANIFEST resources with ID $idsText, $($result.Text)"
+    }
 
-    $xmlText = $manifests[0].Split("`t", 2)[1]
-    try {
-        $manifest = [xml]$xmlText
-        $identity = $manifest.assembly.assemblyIdentity
-        Write-Check ($identity.name -eq $name) "$name.dll: manifest name is $($identity.name)"
-        Write-Check ($identity.version -eq $Version) "$name.dll: manifest version is $($identity.version)"
-        Write-Check ($identity.processorArchitecture -eq $binary.Processor) "$name.dll: manifest processorArchitecture is $($identity.processorArchitecture)"
-        Write-Check ($manifest.assembly.file.name -eq "$name.dll") "$name.dll: manifest file name is $($manifest.assembly.file.name)"
-    } catch {
-        Write-Check $false "$name.dll: the manifest is not valid XML: $xmlText"
+    if (-not $Mt) {
+        Write-Check 'SKIP' $file 'manifest' 'mt.exe' 'mt.exe was not found'
+    } else {
+        # mt.exe reads one resource by its ID: 2 must be there, and 1 and 3, the other IDs a manifest can have, must not.
+        $extracted = @{}
+        foreach ($id in 1, 2, 3) {
+            $out = Join-Path ([IO.Path]::GetTempPath()) "curl-verify-$name-$id-$PID.manifest"
+            & $Mt -nologo "-inputresource:$path;#$id" "-out:$out" *> $null
+            if ($LASTEXITCODE -eq 0 -and (Test-Path $out)) { $extracted[$id] = Get-Content $out -Raw }
+            Remove-Item $out -ErrorAction SilentlyContinue
+        }
+        $foundIds = @($extracted.Keys | Sort-Object)
+        if (-not $extracted.ContainsKey(2)) {
+            Write-Check 'FAIL' $file 'manifest' 'mt.exe' "no manifest with ID 2 (found with ID: $(if ($foundIds.Count) { $foundIds -join ', ' } else { 'none' }))"
+        } else {
+            $result = Test-Manifest $extracted[2] $name $binary.Processor
+            Write-Check (Get-State ($foundIds.Count -eq 1 -and $result.Ok)) $file 'manifest' 'mt.exe' "manifests with ID $($foundIds -join ', ') of 1, 2, 3, $($result.Text)"
+        }
+    }
+
+    foreach ($check in 'version', 'runtime', 'manifest') {
+        if (-not $script:passedChecks["$file/$check"]) {
+            Write-Check 'FAIL' $file $check 'all tools' 'the check did not pass with any tool'
+        }
     }
 }
 
+Write-Output "dumpbin: $(if ($Dumpbin) { $Dumpbin } else { 'not found' })"
 if ($script:failed) {
     Write-Output 'RESULT: FAILED'
     exit 1

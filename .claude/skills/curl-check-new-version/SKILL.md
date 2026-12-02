@@ -6,6 +6,8 @@ model: opus
 
 Report whether the official curl has a newer stable release than the last version handled in this fork, and how far the work on the handled version is.
 
+Runs on Windows and on Linux.
+
 ## Run
 
 Run the script with the Bash tool (Git Bash on Windows, bash on Linux). It takes no arguments and works from any directory:

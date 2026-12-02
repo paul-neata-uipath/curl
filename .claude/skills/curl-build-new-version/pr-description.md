@@ -104,3 +104,12 @@ The PR will be merged after the testing on Driver is done. For future fixes on t
 14. Merge PR of branch {{REVISION_BRANCH}} into {{VERSION_BRANCH}}. Future fixes on the same version (if it will be needed) will be done by branching from the updated {{VERSION_BRANCH}} and creating a new PR.
 
 See previous PR that did this: {{PREVIOUS_PR}}
+
+---
+
+How to do this automatically, with AI (Claude Code). The skills are on the `uipath_skills` branch of this repo (`git checkout uipath_skills`), except the last one:
+
+- A) `/curl-check-new-version` tells if the official curl has a newer version than the last one built here, and how far the work on that last one is. Runs on Windows and on Linux.
+- B) `/curl-build-new-version` does steps 1 to 11 for the new version and opens a PR like this one. Runs on Windows only: it needs Visual Studio.
+- C) `/curl-verify <PR link>` reviews the PR (the changed files against the previous PR, the title and the commits, the binaries of step 10) and posts the result as a comment on it. Runs on Windows. On Linux it does not check the binaries, only the rest.
+- D) `/curl-update-in-driver` updates curl in Driver (step 13). This skill is not in this repo: it is in a folder on Paul Neata's local machine, where the user runs it. Runs on Windows.
